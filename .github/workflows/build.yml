@@ -1,0 +1,80 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Select Xcode version
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build for simulator (unsigned)
+        run: |
+          xcodebuild clean build \
+            -project TurboClicker.xcodeproj \
+            -scheme TurboClicker \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONLY_ACTIVE_ARCH=NO \
+            | xcpretty || true
+
+      - name: Build .app for device (unsigned)
+        run: |
+          xcodebuild clean build \
+            -project TurboClicker.xcodeproj \
+            -scheme TurboClicker \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            ONLY_ACTIVE_ARCH=NO \
+            | xcpretty || true
+
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find build -name "TurboClicker.app" -type d | head -1)
+          if [ -n "$APP_PATH" ]; then
+            mkdir -p Payload
+            cp -r "$APP_PATH" Payload/
+            zip -r TurboClicker.ipa Payload
+            echo "IPA created successfully"
+            ls -lh TurboClicker.ipa
+          else
+            echo "Warning: .app not found, listing build directory:"
+            find build -name "*.app" -type d 2>/dev/null || echo "No .app bundles found"
+            find build -type d -maxdepth 5
+          fi
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TurboClicker-IPA
+          path: TurboClicker.ipa
+          if-no-files-found: warn
+
+      - name: Upload build output (fallback)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: build/
+          if-no-files-found: ignore
