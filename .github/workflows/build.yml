@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -20,19 +23,6 @@ jobs:
 
       - name: Show Xcode version
         run: xcodebuild -version
-
-      - name: Build for simulator (unsigned)
-        run: |
-          xcodebuild clean build \
-            -project TurboClicker.xcodeproj \
-            -scheme TurboClicker \
-            -destination 'generic/platform=iOS Simulator' \
-            -configuration Release \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            ONLY_ACTIVE_ARCH=NO \
-            | xcpretty || true
 
       - name: Build .app for device (unsigned)
         run: |
@@ -59,9 +49,9 @@ jobs:
             echo "IPA created successfully"
             ls -lh TurboClicker.ipa
           else
-            echo "Warning: .app not found, listing build directory:"
-            find build -name "*.app" -type d 2>/dev/null || echo "No .app bundles found"
+            echo "::error::Could not find TurboClicker.app in build output"
             find build -type d -maxdepth 5
+            exit 1
           fi
 
       - name: Upload IPA artifact
@@ -69,12 +59,32 @@ jobs:
         with:
           name: TurboClicker-IPA
           path: TurboClicker.ipa
-          if-no-files-found: warn
 
-      - name: Upload build output (fallback)
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - name: Get short SHA
+        id: sha
+        run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Create Release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
         with:
-          name: build-output
-          path: build/
-          if-no-files-found: ignore
+          tag_name: v1.0.${{ github.run_number }}
+          name: TurboClicker v1.0.${{ github.run_number }}
+          body: |
+            ## TurboClicker - iOS Browser with Auto Clicker
+
+            **Built from commit:** ${{ steps.sha.outputs.short }}
+
+            ### Features
+            - Full WKWebView browser with navigation & search
+            - Auto clicker: 35 CPS default, adjustable 1–100 CPS
+            - Three click modes: Single, Double, Hold
+            - Follow Touch or Fixed Point targeting
+            - Live crosshair overlay & real-time stats
+
+            ### Install
+            1. Download `TurboClicker.ipa` below
+            2. Sideload with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io)
+          files: TurboClicker.ipa
+          draft: false
+          prerelease: false
