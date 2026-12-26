@@ -4,7 +4,9 @@ struct BrowserView: View {
     @StateObject private var browserVM = BrowserViewModel()
     @StateObject private var clickerVM = AutoClickerViewModel()
     @State private var showClickerPanel = false
+    @State private var showSettings = false
     @State private var urlText = "https://www.google.com"
+    @AppStorage("customAppName") var customAppName: String = "TurboClicker"
 
     var body: some View {
         ZStack {
@@ -61,6 +63,13 @@ struct BrowserView: View {
                             .foregroundColor(.white)
                     }
 
+                    // Settings button
+                    Button(action: { showSettings = true }) {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+
                     // Auto clicker toggle
                     Button(action: { showClickerPanel.toggle() }) {
                         ZStack {
@@ -112,6 +121,9 @@ struct BrowserView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: showClickerPanel)
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
         .onAppear {
             browserVM.loadURL(urlText)
         }
